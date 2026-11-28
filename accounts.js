@@ -78,9 +78,10 @@ function loanSchedule(account, opts = {}) {
       rows.push({ n: i, date, payment: 0, interest: 0, principal: 0, prepayment: pre, balance: 0 });
       break;
     }
-    const interest = bal * r;
+    if (emi <= 0) break;
+    // An EMI that doesn't cover interest pays interest only; the balance stays put.
+    const interest = Math.min(bal * r, emi);
     const principalPart = Math.min(bal, emi - interest);
-    if (principalPart <= 0) break; // EMI doesn't cover interest
     bal -= principalPart;
     const extra = date > today ? Math.min(bal, extraMonthly) : 0;
     bal -= extra;
@@ -475,11 +476,10 @@ function closeSheet() { if (sheet.open) sheet.close(); }
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
 
 // Prepayments move the payoff month, so tracked EMI rules follow the schedule.
-// A loan prepaid before any EMI ends its rule before any period; an empty
-// schedule means the EMI never reduces principal, so it keeps posting.
+// A loan with no EMI left (e.g. prepaid in full) ends its rule before any period.
 function setLoanRuleCutoff(acct, rule) {
   const { lastEmi } = loanSummary(acct);
-  rule.endMonth = lastEmi ? periodOf(lastEmi.date) : loanSchedule(acct).length ? "0000-00" : undefined;
+  rule.endMonth = lastEmi ? periodOf(lastEmi.date) : "0000-00";
   rule.lastAmount = lastEmi ? Math.round(lastEmi.payment) : undefined;
 }
 
