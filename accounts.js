@@ -56,13 +56,18 @@ function loanPrepayments(account, opts = {}) {
   return list;
 }
 
+// A missing or non-positive EMI falls back to the computed one.
+function loanEmiOf(loan) {
+  return Number(loan.emi) > 0 ? Number(loan.emi) : loanEmi(loan.principal, loan.rate, loan.tenureMonths);
+}
+
 // Month-by-month simulation so prepayments shorten the tenure at the same EMI.
 // Prepayments made during a period reduce the balance before that period's EMI.
 function loanSchedule(account, opts = {}) {
   const loan = account.loan;
   if (!loan || !loan.principal) return [];
   const r = (Number(loan.rate) || 0) / 1200;
-  const emi = Number(loan.emi) || loanEmi(loan.principal, loan.rate, loan.tenureMonths);
+  const emi = loanEmiOf(loan);
   const extraMonthly = Number(opts.extraMonthly) || 0;
   const prepay = loanPrepayments(account, opts);
   const today = todayStr();
@@ -109,7 +114,7 @@ function loanSummary(account, opts) {
   // An EMI that never reduces principal hits the 600-month cap without paying off.
   const paysOff = rows.length > 0 && rows[rows.length - 1].balance <= 0.5;
   return {
-    emi: Number(account.loan.emi) || loanEmi(account.loan.principal, account.loan.rate, account.loan.tenureMonths),
+    emi: loanEmiOf(account.loan),
     outstanding,
     principal: Number(account.loan.principal),
     paidCount: past.filter((x) => x.payment > 0).length,
@@ -534,7 +539,7 @@ function openAccountForm(id, presetType) {
         </div>
         <div class="form-2col">
           <div class="form-row"><label>Start date</label><input type="date" id="af-start" value="${escapeHtml(loan.startDate || today)}"></div>
-          <div class="form-row"><label>EMI</label><input type="number" id="af-emi" inputmode="decimal" step="any" placeholder="auto" value="${Number(loan.emi) || ""}"></div>
+          <div class="form-row"><label>EMI</label><input type="number" id="af-emi" inputmode="decimal" step="any" min="1" placeholder="auto" value="${Number(loan.emi) || ""}"></div>
         </div>
         <div class="form-row"><label>EMI paid from</label><select id="af-payfrom">${accountOptions(payFrom, loan.payFromId, "Not tracked")}</select></div>
         <label class="check-row"><input type="checkbox" id="af-track" ${!a || loan.recurringId ? "checked" : ""}> Add EMI to monthly EMIs in Ledger</label>
@@ -571,7 +576,7 @@ function openAccountForm(id, presetType) {
       const tenureMonths = Math.round(Number(document.getElementById("af-tenure").value));
       const startDate = document.getElementById("af-start").value || today;
       if (!(principal > 0) || !(tenureMonths > 0)) { showToast("Enter the loan amount and tenure"); return; }
-      const emi = Math.round(Number(document.getElementById("af-emi").value) || loanEmi(principal, rate, tenureMonths));
+      const emi = Math.round(loanEmiOf({ emi: document.getElementById("af-emi").value, principal, rate, tenureMonths }));
       const payFromId = document.getElementById("af-payfrom").value || null;
       acct.loan = { ...(acct.loan || {}), principal, rate, tenureMonths, startDate, emi, payFromId };
       syncLoanRecurring(acct, document.getElementById("af-track").checked);
