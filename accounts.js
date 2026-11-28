@@ -475,13 +475,18 @@ function closeSheet() { if (sheet.open) sheet.close(); }
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
 
 // Prepayments move the payoff month, so tracked EMI rules follow the schedule.
+// A loan with no EMI left (e.g. fully prepaid) ends its rule before any period.
+function setLoanRuleCutoff(acct, rule) {
+  const lastEmi = loanSummary(acct).lastEmi;
+  rule.endMonth = lastEmi ? periodOf(lastEmi.date) : "0000-00";
+  rule.lastAmount = lastEmi ? Math.round(lastEmi.payment) : undefined;
+}
+
 function syncAllLoanRules() {
   store.accounts.forEach((a) => {
     const rule = a.loan && a.loan.recurringId && store.recurring.find((r) => r.id === a.loan.recurringId);
     if (!rule) return;
-    const lastEmi = loanSummary(a).lastEmi;
-    rule.endMonth = lastEmi ? periodOf(lastEmi.date) : undefined;
-    rule.lastAmount = lastEmi ? Math.round(lastEmi.payment) : undefined;
+    setLoanRuleCutoff(a, rule);
   });
 }
 
@@ -589,15 +594,13 @@ function syncLoanRecurring(acct, track) {
   }
   const firstDue = periodOf(addMonths(acct.loan.startDate, 1));
   const cur = periodOf(todayStr());
-  const lastEmi = loanSummary(acct).lastEmi;
   const rule = existing || { id: uid(), kind: "emi", postedPeriods: [] };
   rule.day = String(Number(acct.loan.startDate.slice(8, 10)) || 1);
   rule.name = `${acct.name} EMI`;
   rule.amount = acct.loan.emi;
   // Don't back-post EMIs for loans that started long before they were added.
   if (!existing) rule.startMonth = firstDue > cur ? firstDue : cur;
-  rule.endMonth = lastEmi ? periodOf(lastEmi.date) : undefined;
-  rule.lastAmount = lastEmi ? Math.round(lastEmi.payment) : undefined;
+  setLoanRuleCutoff(acct, rule);
   if (!existing) store.recurring.push(rule);
   acct.loan.recurringId = rule.id;
 }
