@@ -36,8 +36,71 @@
     </button>
   </header>
 
-  <!-- ===================== EXPENSE TRACKER (HOME) ===================== -->
-  <main id="view-expenses" class="view active">
+  <!-- ===================== HOME DASHBOARD ===================== -->
+  <main id="view-home" class="view active">
+
+    <section class="panel nw-panel">
+      <div class="nw-label">Net worth</div>
+      <div class="nw-value" id="home-nw-value">₹0</div>
+      <div class="home-nw-change" id="home-nw-change"></div>
+      <div class="nw-chart" id="home-nw-chart"></div>
+      <div class="nw-split">
+        <div><span class="nw-split-label"><i style="background:var(--positive)"></i>Assets</span><span class="nw-split-value" id="home-nw-assets">₹0</span></div>
+        <div><span class="nw-split-label"><i style="background:var(--negative)"></i>Debts</span><span class="nw-split-value" id="home-nw-debts">₹0</span></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div class="seg" id="home-acct-seg">
+          <button type="button" class="active" data-value="all">All</button>
+          <button type="button" data-value="assets">Assets</button>
+          <button type="button" data-value="debts">Debts</button>
+        </div>
+        <button type="button" class="icon-btn" id="home-add-account" aria-label="New account">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+      <div class="acct-groups" id="home-acct-groups"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Cash flow</h2>
+        <select id="home-cf-period" class="period-select">
+          <option value="mtd">This month</option>
+          <option value="last">Last month</option>
+          <option value="ytd">This year</option>
+          <option value="12m">Last 12 months</option>
+        </select>
+      </div>
+      <div class="cf-stats">
+        <div><span class="cf-stat-label">Income</span><span class="cf-stat-value positive" id="home-cf-in">₹0</span></div>
+        <div><span class="cf-stat-label">Spent</span><span class="cf-stat-value negative" id="home-cf-out">₹0</span></div>
+        <div><span class="cf-stat-label">Net</span><span class="cf-stat-value" id="home-cf-net">₹0</span></div>
+      </div>
+      <div class="sankey-wrap" id="home-sankey"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Upcoming payments</h2>
+      <div id="home-upcoming"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Insights</h2>
+        <button type="button" class="link-btn" data-goto="ask">Ask →</button>
+      </div>
+      <div id="home-insights"></div>
+    </section>
+
+    <button type="button" class="btn-secondary btn-block" data-goto="reports">View spending reports</button>
+
+  </main>
+
+  <!-- ===================== EXPENSE TRACKER ===================== -->
+  <main id="view-expenses" class="view">
 
     <section class="panel home-summary">
       <div class="home-month-label">This month</div>
@@ -61,6 +124,7 @@
           <input type="number" id="exp-amount" class="amount-input" inputmode="numeric" step="1" min="1" placeholder="0" required autofocus>
         </div>
         <input type="text" id="exp-note" class="note-input" placeholder="Add a note (optional)" autocomplete="off">
+        <select id="exp-account" class="note-input account-pick" aria-label="Paid from" hidden></select>
         <button type="submit" class="btn-primary btn-confirm" id="key-confirm" disabled>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>
           Add expense
@@ -72,6 +136,31 @@
       <h2>Recent</h2>
       <div class="txn-list" id="home-recent-tbody"></div>
       <div class="empty-state" id="home-recent-empty">No expenses yet.</div>
+    </section>
+
+  </main>
+
+  <!-- ===================== ACCOUNTS ===================== -->
+  <main id="view-accounts" class="view">
+
+    <section class="cards cards-3">
+      <div class="card"><div class="card-label">Assets</div><div class="card-value positive" id="acc-assets">₹0</div></div>
+      <div class="card"><div class="card-label">Debts</div><div class="card-value negative" id="acc-debts">₹0</div></div>
+      <div class="card"><div class="card-label">Net worth</div><div class="card-value" id="acc-networth">₹0</div></div>
+    </section>
+
+    <div class="acc-actions">
+      <button type="button" class="btn-primary" id="acc-new">+ New account</button>
+      <button type="button" class="btn-secondary" id="acc-transfer">Transfer</button>
+    </div>
+
+    <section class="panel">
+      <div class="seg" id="acc-seg">
+        <button type="button" class="active" data-value="all">All</button>
+        <button type="button" data-value="assets">Assets</button>
+        <button type="button" data-value="debts">Debts</button>
+      </div>
+      <div class="acct-groups" id="acc-groups"></div>
     </section>
 
   </main>
@@ -135,6 +224,10 @@
             <div class="form-row">
               <label>Note</label>
               <input type="text" id="inc-note" placeholder="optional">
+            </div>
+            <div class="form-row" data-account-wrap hidden>
+              <label for="inc-account">Received in</label>
+              <select id="inc-account"></select>
             </div>
             <button type="submit" class="btn-primary">Add cash balance</button>
           </form>
@@ -316,25 +409,109 @@
 
   </main>
 
+  <!-- ===================== ASK (INSIGHTS CHAT) ===================== -->
+  <main id="view-ask" class="view">
+
+    <section class="panel chat-header">
+      <div class="chat-header-text">
+        <h2>Ask</h2>
+        <div class="chat-mode-label" id="chat-mode-label">Built-in · offline</div>
+      </div>
+      <div class="chat-header-actions">
+        <button type="button" class="icon-btn" id="chat-clear" aria-label="Clear conversation">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="chat-settings-btn" aria-label="Assistant settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <section class="panel" id="ai-settings" hidden>
+      <h2>Assistant settings</h2>
+      <form id="ai-settings-form" class="form">
+        <div class="form-row">
+          <label for="ai-mode">Answers from</label>
+          <select id="ai-mode">
+            <option value="builtin">Built-in (offline, nothing leaves this device)</option>
+            <option value="ai">AI model (your own API key)</option>
+          </select>
+        </div>
+        <div id="ai-fields" hidden>
+          <div class="form">
+            <div class="form-row">
+              <label for="ai-provider">Provider</label>
+              <select id="ai-provider"></select>
+            </div>
+            <div class="form-row">
+              <label for="ai-key">API key</label>
+              <input type="password" id="ai-key" autocomplete="off" placeholder="sk-…">
+            </div>
+            <div class="form-row">
+              <label for="ai-model">Model</label>
+              <input type="text" id="ai-model" autocomplete="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <div class="form-row" id="ai-base-url-row" hidden>
+              <label for="ai-base-url">Base URL</label>
+              <input type="url" id="ai-base-url" autocomplete="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <p class="hint">Your key is stored only on this device. In AI mode, the figures needed to answer each question (totals, categories, notes) are sent to the provider you choose.</p>
+          </div>
+        </div>
+        <div class="txn-edit-actions">
+          <button type="button" class="btn-secondary" id="ai-cancel">Cancel</button>
+          <button type="submit" class="btn-primary">Save</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="chat-log" id="chat-log" aria-live="polite"></section>
+
+    <div class="chat-composer" id="chat-composer">
+      <div class="chat-suggestions" id="chat-suggestions"></div>
+      <form id="chat-form" class="chat-form">
+        <textarea id="chat-input" rows="1" placeholder="Ask about your spending…" autocomplete="off"></textarea>
+        <button type="submit" id="chat-send" class="chat-send" aria-label="Send" disabled>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+        </button>
+      </form>
+    </div>
+
+  </main>
+
   <nav class="bottom-nav">
-    <button class="nav-item active" data-view="expenses">
+    <button class="nav-item active" data-view="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>
+      <span>Home</span>
+    </button>
+    <button class="nav-item" data-view="expenses">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 9h18"/><path d="M15 12.5h4"/><circle cx="17" cy="12.5" r="0.9" fill="currentColor" stroke="none"/></svg>
       <span>Expenses</span>
     </button>
-    <button class="nav-item" data-view="ledger">
+    <button class="nav-item" data-view="accounts">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10 12 4l9.5 6"/><path d="M4 21V10M9 21V10M15 21V10M20 21V10"/><path d="M3 21h18"/></svg>
+      <span>Accounts</span>
+    </button>
+    <button class="nav-item" data-view="ledger">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 0 1 2-2z"/><path d="M9 8h6M9 12h6"/></svg>
       <span>Ledger</span>
     </button>
-    <button class="nav-item" data-view="reports">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M12 20V4"/><path d="M20 20v-7"/></svg>
-      <span>Reports</span>
+    <button class="nav-item" data-view="ask">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z"/><path d="M9 10.5h6M9 13.5h4"/></svg>
+      <span>Ask</span>
     </button>
   </nav>
+
+  <dialog id="acct-sheet" class="sheet" aria-label="Account">
+    <div class="sheet-body" id="acct-sheet-body"></div>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 </div>
 
 <script src="app.js"></script>
+<script src="chat.js"></script>
+<script src="accounts.js"></script>
 </body>
 </html>
