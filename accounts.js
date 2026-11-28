@@ -117,7 +117,9 @@ function accountBalance(account, date = todayStr()) {
   if (!anchor && vals.length && date < vals[0].date) return 0;
   const from = anchor ? anchor.date : "0000-01-01";
   let bal = anchor ? Number(anchor.balance) : 0;
-  const inWindow = (x) => x.date > from && x.date <= date;
+  // Same-day entries count only if they were added after the balance was set.
+  const inWindow = (x) => x.date <= date && (x.date > from ||
+    (anchor && x.date === from && anchor.at && x.createdAt && x.createdAt > anchor.at));
   const sign = isLiability(account) ? -1 : 1;
   store.income.forEach((x) => { if (x.accountId === account.id && inWindow(x)) bal += sign * x.amount; });
   store.expenses.forEach((x) => { if (x.accountId === account.id && inWindow(x)) bal -= sign * x.amount; });
@@ -540,7 +542,7 @@ function openAccountForm(id, presetType) {
       const date = document.getElementById("af-date").value || today;
       if (raw !== "" && (!a || Math.round(Number(raw)) !== Math.round(accountBalance(acct, date)))) {
         store.valuations = store.valuations.filter((v) => !(v.accountId === acct.id && v.date === date));
-        store.valuations.push({ id: uid(), accountId: acct.id, date, balance: Number(raw) });
+        store.valuations.push({ id: uid(), accountId: acct.id, date, balance: Number(raw), at: Date.now() });
       }
     }
     if (!a) store.accounts.push(acct);
@@ -700,7 +702,7 @@ function openBalanceForm(id) {
     e.preventDefault();
     const date = document.getElementById("bf-date").value || today;
     store.valuations = store.valuations.filter((v) => !(v.accountId === id && v.date === date));
-    store.valuations.push({ id: uid(), accountId: id, date, balance: Number(document.getElementById("bf-balance").value) });
+    store.valuations.push({ id: uid(), accountId: id, date, balance: Number(document.getElementById("bf-balance").value), at: Date.now() });
     refreshAfterChange("Balance updated");
     openAccountDetail(id);
   });
@@ -730,7 +732,7 @@ function openTransferForm(prefill = {}) {
     const amount = Number(document.getElementById("tr-amount").value);
     if ((!fromId && !toId) || fromId === toId) { showToast("Pick two different accounts"); return; }
     if (!(amount > 0)) return;
-    store.transfers.push({ id: uid(), date: document.getElementById("tr-date").value || today, fromId, toId, amount, note: document.getElementById("tr-note").value.trim() });
+    store.transfers.push({ id: uid(), date: document.getElementById("tr-date").value || today, fromId, toId, amount, note: document.getElementById("tr-note").value.trim(), createdAt: Date.now() });
     closeSheet();
     refreshAfterChange("Transfer saved");
   });

@@ -167,12 +167,12 @@ function runRecurringEngine() {
       if (rule.kind === "income") {
         store.income.push({
           id: uid(), date: schedDate, type: rule.subtype || "other",
-          amount: rule.amount, note: rule.name, recurringId: rule.id, period,
+          amount: rule.amount, note: rule.name, recurringId: rule.id, period, createdAt: Date.now(),
         });
       } else if (rule.kind === "emi") {
         store.emiPayments.push({
           id: uid(), name: rule.name, date: schedDate,
-          amount: rule.amount, recurringId: rule.id, period,
+          amount: rule.amount, recurringId: rule.id, period, createdAt: Date.now(),
         });
       }
       rule.postedPeriods.push(period);
@@ -594,7 +594,7 @@ expenseForm.addEventListener("submit", (e) => {
 
   const accountSelect = document.getElementById("exp-account");
   const accountId = accountSelect.value;
-  store.expenses.push({ id: uid(), date: todayStr(), amount, category: quickCategory, note, ...(accountId ? { accountId } : {}) });
+  store.expenses.push({ id: uid(), date: todayStr(), amount, category: quickCategory, note, createdAt: Date.now(), ...(accountId ? { accountId } : {}) });
   saveStore();
   expenseForm.reset();
   accountSelect.value = accountId;
@@ -758,7 +758,7 @@ incomeForm.addEventListener("submit", (e) => {
   if (!date || isNaN(amount)) return;
 
   const accountId = document.getElementById("inc-account").value;
-  store.income.push({ id: uid(), date, type: "interest", amount, note, ...(accountId ? { accountId } : {}) });
+  store.income.push({ id: uid(), date, type: "interest", amount, note, createdAt: Date.now(), ...(accountId ? { accountId } : {}) });
   saveStore();
   incomeForm.reset();
   document.getElementById("inc-date").value = todayStr();
