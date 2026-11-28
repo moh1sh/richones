@@ -385,7 +385,7 @@ function getAccounts() {
   const lastMonth = netWorthOn(monthEnd(shiftPeriod(periodOf(today), -1)));
   const accounts = activeAccounts().map((a) => ({
     name: a.name,
-    type: ACCOUNT_TYPES[a.type].label,
+    type: accountTypeInfo(a).label,
     group: accountGroup(a),
     kind: accountKind(a),
     balance: Math.round(accountBalance(a, today)),

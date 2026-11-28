@@ -26,8 +26,9 @@ function ensureAccountStore() {
 }
 ensureAccountStore();
 
-function accountKind(a) { return (ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES.other_asset).kind; }
-function accountGroup(a) { return (ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES.other_asset).group; }
+function accountTypeInfo(a) { return ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES.other_asset; }
+function accountKind(a) { return accountTypeInfo(a).kind; }
+function accountGroup(a) { return accountTypeInfo(a).group; }
 function isLiability(a) { return accountKind(a) === "liability"; }
 function activeAccounts() { return store.accounts.filter((a) => !a.archived); }
 function accountById(id) { return store.accounts.find((a) => a.id === id); }
@@ -294,14 +295,14 @@ function accountGroupsHtml(filter) {
     const rows = list.map((a) => {
       const s = accountSeries(a, 6);
       const b = s[s.length - 1];
-      const sub = a.type === "loan" && a.loan ? `${a.loan.rate}% · EMI ${fmtMoney(loanSummary(a).emi)}` : ACCOUNT_TYPES[a.type].label;
-      return `<button type="button" class="acct-row" data-account="${a.id}">
+      const sub = a.type === "loan" && a.loan ? `${Number(a.loan.rate) || 0}% · EMI ${fmtMoney(loanSummary(a).emi)}` : accountTypeInfo(a).label;
+      return `<button type="button" class="acct-row" data-account="${escapeHtml(a.id)}">
         <span class="acct-dot" style="background:${GROUP_COLORS[g]}"></span>
         <span class="acct-name"><span>${escapeHtml(a.name)}</span><small>${escapeHtml(sub)}</small></span>
         <span class="acct-val"><span class="acct-money">${fmtMoney(b)}</span>${sparklineSvg(s, { width: 48, height: 16, color: "var(--text-dim)" })}</span>
       </button>`;
     }).join("");
-    return `<details class="acct-group" data-group="${g}">
+    return `<details class="acct-group">
       <summary>
         <span class="acct-group-chevron">${ICONS.chevron}</span>
         <span class="acct-group-name">${g}<small>${list.length}</small></span>
@@ -423,7 +424,7 @@ function renderAccountsView() {
 
 function accountOptions(list, selected, emptyLabel) {
   return (emptyLabel != null ? `<option value="">${emptyLabel}</option>` : "") +
-    list.map((a) => `<option value="${a.id}" ${a.id === selected ? "selected" : ""}>${escapeHtml(a.name)}</option>`).join("");
+    list.map((a) => `<option value="${escapeHtml(a.id)}" ${a.id === selected ? "selected" : ""}>${escapeHtml(a.name)}</option>`).join("");
 }
 
 function populateAccountSelects() {
@@ -485,14 +486,14 @@ function openAccountForm(id, presetType) {
         <div class="form-row"><label>As of</label><input type="date" id="af-date" value="${today}" max="${today}"></div>
       </div>
       <div id="af-loan-fields">
-        <div class="form-row"><label>Loan amount</label><input type="number" id="af-principal" inputmode="decimal" step="any" placeholder="e.g. 2500000" value="${loan.principal || ""}"></div>
+        <div class="form-row"><label>Loan amount</label><input type="number" id="af-principal" inputmode="decimal" step="any" placeholder="e.g. 2500000" value="${Number(loan.principal) || ""}"></div>
         <div class="form-2col">
-          <div class="form-row"><label>Interest % / yr</label><input type="number" id="af-rate" inputmode="decimal" step="any" placeholder="8.5" value="${loan.rate ?? ""}"></div>
-          <div class="form-row"><label>Tenure (months)</label><input type="number" id="af-tenure" inputmode="numeric" step="1" placeholder="240" value="${loan.tenureMonths || ""}"></div>
+          <div class="form-row"><label>Interest % / yr</label><input type="number" id="af-rate" inputmode="decimal" step="any" placeholder="8.5" value="${loan.rate == null ? "" : Number(loan.rate)}"></div>
+          <div class="form-row"><label>Tenure (months)</label><input type="number" id="af-tenure" inputmode="numeric" step="1" placeholder="240" value="${Number(loan.tenureMonths) || ""}"></div>
         </div>
         <div class="form-2col">
-          <div class="form-row"><label>Start date</label><input type="date" id="af-start" value="${loan.startDate || today}"></div>
-          <div class="form-row"><label>EMI</label><input type="number" id="af-emi" inputmode="decimal" step="any" placeholder="auto" value="${loan.emi || ""}"></div>
+          <div class="form-row"><label>Start date</label><input type="date" id="af-start" value="${escapeHtml(loan.startDate || today)}"></div>
+          <div class="form-row"><label>EMI</label><input type="number" id="af-emi" inputmode="decimal" step="any" placeholder="auto" value="${Number(loan.emi) || ""}"></div>
         </div>
         <div class="form-row"><label>EMI paid from</label><select id="af-payfrom">${accountOptions(payFrom, loan.payFromId, "Not tracked")}</select></div>
         <label class="check-row"><input type="checkbox" id="af-track" ${!a || loan.recurringId ? "checked" : ""}> Add EMI to monthly EMIs in Ledger</label>
@@ -598,7 +599,7 @@ function loanDetailHtml(a) {
     <div class="loan-progress-label">${pct.toFixed(0)}% repaid · ${s.paidCount} of ${s.paidCount + s.remainingCount} EMIs</div>
     <div class="loan-stats">
       ${stat("EMI", fmtMoney(s.emi))}
-      ${stat("Interest rate", `${a.loan.rate}%`, false)}
+      ${stat("Interest rate", `${Number(a.loan.rate) || 0}%`, false)}
       ${stat("Interest paid", fmtMoney(s.interestPaid))}
       ${stat("Interest left", fmtMoney(s.interestRemaining))}
       ${stat("Next EMI", s.nextDue ? shortDate(s.nextDue) : "—", false)}
@@ -647,7 +648,7 @@ function openAccountDetail(id) {
   const activity = accountActivity(a);
   openSheet(`
     <div class="sheet-head">
-      <div><div class="sheet-kicker">${ACCOUNT_TYPES[a.type].label}</div><h2>${escapeHtml(a.name)}</h2></div>
+      <div><div class="sheet-kicker">${accountTypeInfo(a).label}</div><h2>${escapeHtml(a.name)}</h2></div>
       <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
     </div>
     <div class="sheet-balance acct-money">${fmtMoney(bal)}</div>
