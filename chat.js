@@ -119,7 +119,9 @@ function getSpendingSummary(args = {}) {
   const list = expensesInRange(start, end, args.category);
   const total = sumAmounts(list);
   const days = daysBetweenInclusive(start, end);
-  const prev = previousRange(start, end);
+  const prev = args.compare_start_date && args.compare_end_date
+    ? { start: args.compare_start_date, end: args.compare_end_date }
+    : previousRange(start, end);
   const prevList = expensesInRange(prev.start, prev.end, args.category);
   const prevTotal = sumAmounts(prevList);
   const byCat = groupByCategory(list);
@@ -249,7 +251,8 @@ function getInsights() {
   // 1. Month pace vs the same days last month, and projected month-end.
   const mtd = sumAmounts(expensesInRange(monthStart(period), today));
   const prevPeriod = shiftPeriod(period, -1);
-  const prevSameDays = sumAmounts(expensesInRange(monthStart(prevPeriod), dateAdd(monthStart(prevPeriod), dayOfMonth - 1)));
+  const prevSameDaysEnd = dateAdd(monthStart(prevPeriod), dayOfMonth - 1);
+  const prevSameDays = sumAmounts(expensesInRange(monthStart(prevPeriod), prevSameDaysEnd < monthEnd(prevPeriod) ? prevSameDaysEnd : monthEnd(prevPeriod)));
   const prevFull = sumAmounts(expensesInRange(monthStart(prevPeriod), monthEnd(prevPeriod)));
   if (mtd > 0) {
     const projected = Math.round((mtd / dayOfMonth) * daysInMonth(y, m));
@@ -620,7 +623,7 @@ function detectRange(q) {
   if (/\blast month\b|\bprevious month\b/.test(q)) { const p = shiftPeriod(cur, -1); return mk(monthStart(p), monthEnd(p), periodLabel(p)); }
   if (/\bthis year\b|\bytd\b/.test(q)) return mk(`${cur.slice(0, 4)}-01-01`, today, "this year");
   if (/\blast year\b/.test(q)) { const y = Number(cur.slice(0, 4)) - 1; return mk(`${y}-01-01`, `${y}-12-31`, String(y)); }
-  if (/\ball[- ]time\b|\bever\b|\boverall\b|\bso far\b|\btill date\b/.test(q)) return mk(earliestDataDate(), today, "all time");
+  if (/\ball[- ]time\b|\bever\b|\boverall\b|\btill date\b/.test(q)) return mk(earliestDataDate(), today, "all time");
   const monthHit = MONTH_NAMES.findIndex((n) => new RegExp(`\\b(${n}|${n.slice(0, 3)})\\b`).test(q) && !(n === "may" && /\bmay i\b/.test(q)));
   if (monthHit >= 0) {
     const yearMatch = q.match(/\b(20\d{2})\b/);
@@ -684,9 +687,23 @@ function answerSummary(range, category) {
   return lines.join("\n");
 }
 
-function answerCompare(range, category) {
+function detectMonthPair(q) {
+  const hits = [];
+  MONTH_NAMES.forEach((n, i) => {
+    const m = q.match(new RegExp(`\\b(${n}|${n.slice(0, 3)})\\b`));
+    if (m && !(n === "may" && /\bmay i\b/.test(q))) hits.push({ i, pos: m.index });
+  });
+  if (hits.length < 2) return null;
+  hits.sort((a, b) => a.pos - b.pos);
+  return hits.slice(0, 2).map((h) => detectRange(MONTH_NAMES[h.i]));
+}
+
+function answerCompare(range, category, prevRange) {
   const cur = range || thisMonthRange();
-  const s = getSpendingSummary({ start_date: cur.start, end_date: cur.end, category });
+  const s = getSpendingSummary({
+    start_date: cur.start, end_date: cur.end, category,
+    ...(prevRange ? { compare_start_date: prevRange.start, compare_end_date: prevRange.end } : {}),
+  });
   const prevLabel = rangeLabel(s.previous_period.start_date, s.previous_period.end_date);
   const lines = [
     `**${cur.label.charAt(0).toUpperCase() + cur.label.slice(1)}** (${rangeLabel(s.start_date, s.end_date)}): **${fmtMoney(s.total)}**`,
@@ -705,13 +722,14 @@ function answerCompare(range, category) {
   return lines.join("\n");
 }
 
-function answerTop(range, category) {
+function answerTop(range, category, note) {
   const r = range || { start: dateAdd(todayStr(), -29), end: todayStr(), label: "the last 30 days" };
-  const t = getTransactions({ start_date: r.start, end_date: r.end, category, sort: "amount_desc", limit: 8 });
-  if (!t.matched_count) return `No ${category ? category + " " : ""}expenses ${rangePhrase(r)}.`;
+  const t = getTransactions({ start_date: r.start, end_date: r.end, category, search: note || undefined, sort: "amount_desc", limit: 8 });
+  const what = note ? `"${note}" ` : category ? category + " " : "";
+  if (!t.matched_count) return `No ${what}expenses ${rangePhrase(r)}.`;
   const share = t.transactions.reduce((s, x) => s + x.amount, 0);
   return [
-    `Biggest ${category ? category + " " : ""}expenses ${rangePhrase(r)}:`,
+    `Biggest ${what}expenses ${rangePhrase(r)}:`,
     "",
     ...t.transactions.map(txnLine),
     "",
@@ -826,12 +844,18 @@ function builtinAnswer(question) {
   }
   if (/\bincome\b|\bearn|\bnet\b|savings? rate|cash ?flow|\bsurplus\b|\bdeficit\b/.test(q)) return answerCashflow(range);
   if (/\bcompar|\bvs\.?\b|\bversus\b|more than last|less than last|\bchange/.test(q)) {
+    const months = detectMonthPair(q);
+    if (months) return answerCompare(months[0], category, months[1]);
     // "this month vs last month": the current period is the subject.
     if (/\bthis month\b/.test(q)) range = thisMonthRange();
-    else if (/\bthis week\b/.test(q)) range = detectRange("this week");
+    else if (/\bthis week\b/.test(q)) {
+      range = detectRange("this week");
+      const lastWeekStart = dateAdd(range.start, -7);
+      return answerCompare(range, category, { start: lastWeekStart, end: dateAdd(range.end, -7) });
+    }
     return answerCompare(range, category);
   }
-  if (/\bbiggest\b|\blargest\b|\btop\b|\bhighest\b|\bmost expensive\b|\bbig\b/.test(q) && !/top categor/.test(q)) return answerTop(range, category);
+  if (/\bbiggest\b|\blargest\b|\btop\b|\bhighest\b|\bmost expensive\b|\bbig\b/.test(q) && !/top categor/.test(q)) return answerTop(range, category, category ? null : note);
   if (/\btrend|\bmonthly\b|\bover time\b|\bmonth by month\b|\bhistory\b/.test(q)) return answerTrend(category);
 
   if (note && !category) {
@@ -863,12 +887,15 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+function markMoney(html) {
+  return html.replace(/-?₹\s?[\d,]+(?:\.\d+)?(?:\s?(?:k|K|L|lakh|lakhs|Cr|crore))?/g, (m) => `<span class="chat-money">${m}</span>`);
+}
+
 function inlineMd(s) {
-  return escapeHtml(s)
+  return markMoney(escapeHtml(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<em>$2</em>")
-    .replace(/-?₹\s?[\d,]+(?:\.\d+)?(?:\s?(?:k|K|L|lakh|lakhs|Cr|crore))?/g, (m) => `<span class="chat-money">${m}</span>`);
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<em>$2</em>"));
 }
 
 function renderMarkdown(text) {
@@ -923,6 +950,7 @@ function loadChat() {
 
 let chatMessages = loadChat();
 let chatBusy = false;
+let chatGeneration = 0;
 
 function saveChat() {
   localStorage.setItem(CHAT_KEY, JSON.stringify(chatMessages.slice(-MAX_SAVED_MESSAGES)));
@@ -936,7 +964,7 @@ const chatSuggestions = document.getElementById("chat-suggestions");
 const chatModeLabel = document.getElementById("chat-mode-label");
 
 function bubbleHtml(m) {
-  const body = m.role === "user" ? `<p>${escapeHtml(m.content)}</p>` : renderMarkdown(m.content);
+  const body = m.role === "user" ? `<p>${markMoney(escapeHtml(m.content))}</p>` : renderMarkdown(m.content);
   const tag = m.role === "assistant" && m.source ? `<div class="chat-source">${m.source === "ai" ? "AI" : "Built-in"}</div>` : "";
   return `<div class="chat-msg ${m.role}${m.error ? " error" : ""}"><div class="chat-bubble">${body}${tag}</div></div>`;
 }
@@ -973,10 +1001,22 @@ const TOOL_STATUS = {
   get_insights: "Looking for patterns…",
 };
 
+// Only exchanges the AI already answered are resent; offline Q&A stays on the device.
+function aiHistory() {
+  const out = [];
+  chatMessages.forEach((m, i) => {
+    if (m.role === "assistant") { if (m.source === "ai" && !m.error) out.push({ role: m.role, content: m.content }); return; }
+    const next = chatMessages[i + 1];
+    if (i === chatMessages.length - 1 || (next && next.source === "ai" && !next.error)) out.push({ role: m.role, content: m.content });
+  });
+  return out;
+}
+
 async function sendChat(text) {
   const question = (text || "").trim();
   if (!question || chatBusy) return;
   chatBusy = true;
+  const generation = chatGeneration;
   chatInput.value = "";
   autoGrowChatInput();
   chatMessages.push({ role: "user", content: question, ts: Date.now() });
@@ -993,7 +1033,8 @@ async function sendChat(text) {
   let reply;
   if (aiReady()) {
     try {
-      const history = chatMessages.filter((m) => !m.error).slice(-12).map(({ role, content }) => ({ role, content }));
+      const history = aiHistory().slice(-12);
+      while (history.length && history[0].role !== "user") history.shift();
       const content = await askAi(history, (tool) => { typing.querySelector(".chat-status").textContent = TOOL_STATUS[tool] || "Working…"; });
       reply = { role: "assistant", content: content || "(No answer)", source: "ai" };
     } catch (e) {
@@ -1009,10 +1050,12 @@ async function sendChat(text) {
     reply = { role: "assistant", content: builtinAnswer(question), source: "builtin" };
   }
 
-  reply.ts = Date.now();
-  chatMessages.push(reply);
-  saveChat();
   chatBusy = false;
+  if (generation === chatGeneration) {
+    reply.ts = Date.now();
+    chatMessages.push(reply);
+    saveChat();
+  }
   chatSend.disabled = !chatInput.value.trim();
   renderChat();
   scrollChatToLatest();
@@ -1043,6 +1086,7 @@ chatInput.addEventListener("keydown", (e) => {
 document.getElementById("chat-clear").addEventListener("click", () => {
   if (!chatMessages.length || !confirm("Clear this conversation?")) return;
   chatMessages = [];
+  chatGeneration++;
   saveChat();
   renderChat();
 });
@@ -1091,7 +1135,12 @@ function updateAiFormState() {
 }
 
 aiModeSelect.addEventListener("change", updateAiFormState);
-aiProviderSelect.addEventListener("change", () => { aiModelInput.value = ""; aiBaseUrlInput.value = ""; updateAiFormState(); });
+aiProviderSelect.addEventListener("change", () => {
+  aiKeyInput.value = aiProviderSelect.value === aiSettings.provider ? aiSettings.apiKey : "";
+  aiModelInput.value = "";
+  aiBaseUrlInput.value = "";
+  updateAiFormState();
+});
 
 document.getElementById("chat-settings-btn").addEventListener("click", () => {
   const opening = aiSheet.hidden;
