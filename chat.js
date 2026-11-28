@@ -228,7 +228,7 @@ function getRecurring() {
   return {
     items: store.recurring.map((r) => ({
       name: r.name, kind: r.kind, type: r.subtype || null, amount: r.amount,
-      posts_on: r.day === "end" ? "end of month" : "start of month", started: r.startMonth,
+      posts_on: r.day === "end" ? "end of month" : /^\d+$/.test(String(r.day)) ? `day ${r.day}` : "start of month", started: r.startMonth,
     })),
     monthly_recurring_income: sumAmounts(store.recurring.filter((r) => r.kind === "income")),
     monthly_emi: sumAmounts(store.recurring.filter((r) => r.kind === "emi")),

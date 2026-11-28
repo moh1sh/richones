@@ -578,7 +578,8 @@ function syncLoanRecurring(acct, track) {
   const firstDue = periodOf(addMonths(acct.loan.startDate, 1));
   const cur = periodOf(todayStr());
   const payoff = loanSummary(acct).payoffDate;
-  const rule = existing || { id: uid(), kind: "emi", day: "start", postedPeriods: [] };
+  const rule = existing || { id: uid(), kind: "emi", postedPeriods: [] };
+  rule.day = String(Number(acct.loan.startDate.slice(8, 10)) || 1);
   rule.name = `${acct.name} EMI`;
   rule.amount = acct.loan.emi;
   // Don't back-post EMIs for loans that started long before they were added.

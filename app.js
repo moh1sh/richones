@@ -130,6 +130,10 @@ function scheduledDateForPeriod(rule, period) {
     const d = daysInMonth(y, m);
     return `${period}-${String(d).padStart(2, "0")}`;
   }
+  if (/^\d+$/.test(String(rule.day))) {
+    const d = Math.min(Number(rule.day), daysInMonth(y, m));
+    return `${period}-${String(d).padStart(2, "0")}`;
+  }
   return `${period}-01`;
 }
 
@@ -1009,7 +1013,7 @@ function renderRecurring() {
     row.innerHTML = `
       <div>
         <div class="balance-person">${rule.name} <span class="badge ${rule.kind === "emi" ? "emi" : ""}">${rule.kind === "emi" ? "EMI" : rule.subtype}</span></div>
-        <div class="balance-sub">${fmtMoney(rule.amount)} · ${rule.day === "end" ? "end" : "start"} of month · ${overdue ? "posts on next visit" : "next: " + next}</div>
+        <div class="balance-sub">${fmtMoney(rule.amount)} · ${rule.day === "end" ? "end of month" : /^\d+$/.test(String(rule.day)) ? "day " + rule.day : "start of month"} · ${overdue ? "posts on next visit" : "next: " + next}</div>
       </div>
       <div class="recurring-row-actions">
         <button class="txn-edit-btn" data-id="${rule.id}" aria-label="Edit">
@@ -1052,6 +1056,7 @@ function openRecurringEditor(rowEl, id) {
         <select class="rec-edit-day">
           <option value="start" ${rule.day === "start" ? "selected" : ""}>Start of month</option>
           <option value="end" ${rule.day === "end" ? "selected" : ""}>End of month</option>
+          ${/^\d+$/.test(String(rule.day)) ? `<option value="${Number(rule.day)}" selected>Day ${Number(rule.day)}</option>` : ""}
         </select>
       </div>
       <input type="month" class="rec-edit-start" value="${rule.startMonth}">
