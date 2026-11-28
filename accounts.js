@@ -366,7 +366,7 @@ function upcomingPayments(days = 31) {
   store.recurring.filter((r) => r.kind === "emi").forEach((r) => {
     const d = getNextOccurrence(r);
     if (r.endMonth && periodOf(d) > r.endMonth) return;
-    if (d >= today && d <= limit) items.push({ name: r.name, date: d, amount: r.amount });
+    if (d >= today && d <= limit) items.push({ name: r.name, date: d, amount: recurringAmountFor(r, periodOf(d)) });
   });
   activeAccounts().filter((a) => a.type === "loan" && a.loan && !a.loan.recurringId).forEach((a) => {
     const s = loanSummary(a);

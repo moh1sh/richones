@@ -154,6 +154,10 @@ function monthsBetween(startPeriod, endPeriod) {
 
 // ---------- recurring engine ----------
 
+function recurringAmountFor(rule, period) {
+  return rule.lastAmount && period === rule.endMonth ? rule.lastAmount : rule.amount;
+}
+
 function runRecurringEngine() {
   const today = todayStr();
   const currentPeriod = periodOf(today);
@@ -176,7 +180,7 @@ function runRecurringEngine() {
       } else if (rule.kind === "emi") {
         store.emiPayments.push({
           id: uid(), name: rule.name, date: schedDate,
-          amount: rule.lastAmount && period === rule.endMonth ? rule.lastAmount : rule.amount,
+          amount: recurringAmountFor(rule, period),
           recurringId: rule.id, period, createdAt: Date.now(),
         });
       }
