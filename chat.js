@@ -699,7 +699,10 @@ function detectMonthPair(q) {
   });
   if (hits.length < 2) return null;
   hits.sort((a, b) => a.pos - b.pos);
-  return hits.slice(0, 2).map((h) => detectRange(`${MONTH_NAMES[h.i]}${h.year ? " " + h.year : ""}`));
+  const pair = hits.slice(0, 2);
+  // "March and April 2025": a single stated year applies to both months.
+  const sharedYear = pair.filter((h) => h.year).length === 1 ? pair.find((h) => h.year).year : null;
+  return pair.map((h) => detectRange(`${MONTH_NAMES[h.i]} ${h.year || sharedYear || ""}`.trim()));
 }
 
 function answerCompare(range, category, prevRange) {
