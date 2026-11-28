@@ -539,7 +539,7 @@ function openAccountForm(id, presetType) {
         </div>
         <div class="form-2col">
           <div class="form-row"><label>Start date</label><input type="date" id="af-start" value="${escapeHtml(loan.startDate || today)}"></div>
-          <div class="form-row"><label>EMI</label><input type="number" id="af-emi" inputmode="decimal" step="any" min="1" placeholder="auto" value="${Number(loan.emi) || ""}"></div>
+          <div class="form-row"><label>EMI</label><input type="number" id="af-emi" inputmode="decimal" step="any" placeholder="auto" value="${Number(loan.emi) || ""}"></div>
         </div>
         <div class="form-row"><label>EMI paid from</label><select id="af-payfrom">${accountOptions(payFrom, loan.payFromId, "Not tracked")}</select></div>
         <label class="check-row"><input type="checkbox" id="af-track" ${!a || loan.recurringId ? "checked" : ""}> Add EMI to monthly EMIs in Ledger</label>
