@@ -5,7 +5,7 @@ const STORE_KEY = "finance-dashboard-v1";
 function loadStore() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return { expenses: [], income: [], ledger: [], recurring: [], emiPayments: [], customCategoryColors: {} };
+    if (!raw) return { expenses: [], income: [], ledger: [], recurring: [], emiPayments: [], customCategoryColors: {}, accounts: [], valuations: [], transfers: [] };
     const parsed = JSON.parse(raw);
     return {
       expenses: parsed.expenses || [],
@@ -14,10 +14,13 @@ function loadStore() {
       recurring: parsed.recurring || [],
       emiPayments: parsed.emiPayments || [],
       customCategoryColors: parsed.customCategoryColors || {},
+      accounts: parsed.accounts || [],
+      valuations: parsed.valuations || [],
+      transfers: parsed.transfers || [],
     };
   } catch (e) {
     console.error("Failed to load store, starting fresh", e);
-    return { expenses: [], income: [], ledger: [], recurring: [], emiPayments: [], customCategoryColors: {} };
+    return { expenses: [], income: [], ledger: [], recurring: [], emiPayments: [], customCategoryColors: {}, accounts: [], valuations: [], transfers: [] };
   }
 }
 
@@ -157,6 +160,7 @@ function runRecurringEngine() {
     const periods = monthsBetween(rule.startMonth, currentPeriod);
     periods.forEach((period) => {
       if (rule.postedPeriods.includes(period)) return;
+      if (rule.endMonth && period > rule.endMonth) return;
       const schedDate = scheduledDateForPeriod(rule, period);
       if (schedDate > today) return;
 
@@ -201,6 +205,7 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
     // Values were sized while this tab was display:none (clientWidth reads 0 then),
     // so the shrink-to-fit never actually ran. Re-measure now that it's visible.
     fitAllValueText();
+    document.dispatchEvent(new CustomEvent("viewchange", { detail: btn.dataset.view }));
   });
 });
 
@@ -587,9 +592,12 @@ expenseForm.addEventListener("submit", (e) => {
   if (isNaN(amount) || amount <= 0) return;
   const note = document.getElementById("exp-note").value.trim();
 
-  store.expenses.push({ id: uid(), date: todayStr(), amount, category: quickCategory, note });
+  const accountSelect = document.getElementById("exp-account");
+  const accountId = accountSelect.value;
+  store.expenses.push({ id: uid(), date: todayStr(), amount, category: quickCategory, note, ...(accountId ? { accountId } : {}) });
   saveStore();
   expenseForm.reset();
+  accountSelect.value = accountId;
   expenseConfirmBtn.disabled = true;
   expenseAmountInput.focus();
   renderExpenses();
@@ -749,7 +757,8 @@ incomeForm.addEventListener("submit", (e) => {
   const note = document.getElementById("inc-note").value.trim();
   if (!date || isNaN(amount)) return;
 
-  store.income.push({ id: uid(), date, type: "interest", amount, note });
+  const accountId = document.getElementById("inc-account").value;
+  store.income.push({ id: uid(), date, type: "interest", amount, note, ...(accountId ? { accountId } : {}) });
   saveStore();
   incomeForm.reset();
   document.getElementById("inc-date").value = todayStr();
@@ -1143,6 +1152,9 @@ document.getElementById("import-file").addEventListener("change", (e) => {
       recurring: imported.recurring || [],
       emiPayments: imported.emiPayments || [],
       customCategoryColors: imported.customCategoryColors || {},
+      accounts: imported.accounts || [],
+      valuations: imported.valuations || [],
+      transfers: imported.transfers || [],
     };
     saveStore();
     applyCustomCategoryColors();
@@ -1186,6 +1198,7 @@ function renderAll() {
   renderStatus();
   renderRecurring();
   renderEmiHistory();
+  document.dispatchEvent(new Event("datachange"));
 }
 
 applyCustomCategoryColors();

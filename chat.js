@@ -17,6 +17,7 @@ const AI_PROVIDERS = {
 };
 
 const CHAT_SUGGESTIONS = [
+  "What's my net worth?",
   "How am I doing this month?",
   "Where can I save money?",
   "Compare this month with last month",
@@ -376,6 +377,46 @@ function getInsights() {
   return { generated_on: today, insights };
 }
 
+// Accounts and loans live in accounts.js, which loads after this file.
+function getAccounts() {
+  if (typeof netWorthOn !== "function") return { accounts: [], loans: [] };
+  const today = todayStr();
+  const now = netWorthOn(today);
+  const lastMonth = netWorthOn(monthEnd(shiftPeriod(periodOf(today), -1)));
+  const accounts = activeAccounts().map((a) => ({
+    name: a.name,
+    type: ACCOUNT_TYPES[a.type].label,
+    group: accountGroup(a),
+    kind: accountKind(a),
+    balance: Math.round(accountBalance(a, today)),
+  }));
+  const loans = activeAccounts().filter((a) => a.type === "loan" && a.loan && a.loan.principal).map((a) => {
+    const s = loanSummary(a);
+    return {
+      name: a.name,
+      principal: s.principal,
+      outstanding: Math.round(s.outstanding),
+      interest_rate_pct: Number(a.loan.rate),
+      emi: Math.round(s.emi),
+      emis_paid: s.paidCount,
+      emis_left: s.remainingCount,
+      interest_paid: Math.round(s.interestPaid),
+      interest_remaining: Math.round(s.interestRemaining),
+      next_emi_date: s.nextDue,
+      payoff_date: s.payoffDate,
+    };
+  });
+  return {
+    net_worth: Math.round(now.netWorth),
+    assets: Math.round(now.assets),
+    liabilities: Math.round(now.liabilities),
+    net_worth_change_since_last_month: Math.round(now.netWorth - lastMonth.netWorth),
+    by_group: Object.fromEntries(Object.entries(now.groups).map(([k, v]) => [k, Math.round(v)])),
+    accounts,
+    loans,
+  };
+}
+
 function getDataOverview() {
   return {
     today: todayStr(),
@@ -385,6 +426,7 @@ function getDataOverview() {
     income_entry_count: store.income.length,
     loan_entry_count: store.ledger.length,
     recurring_item_count: store.recurring.length,
+    account_count: (store.accounts || []).filter((a) => !a.archived).length,
     categories: knownCategories(),
   };
 }
@@ -433,8 +475,14 @@ const AI_TOOLS = [
     run: getCashflow,
   },
   {
+    name: "get_accounts",
+    description: "Net worth, assets and liabilities, change since last month, balance per account and account group (bank, cash, investments, property, credit cards, loans), and bank/home/car loan details: outstanding, EMI, rate, EMIs left, interest paid and remaining, payoff date.",
+    parameters: { type: "object", properties: {} },
+    run: getAccounts,
+  },
+  {
     name: "get_loans",
-    description: "Personal lending ledger: who owes the user money and whom the user owes, with net balance per person.",
+    description: "Personal lending ledger (money lent to or borrowed from people, not bank loans): who owes the user money and whom the user owes, with net balance per person.",
     parameters: { type: "object", properties: {} },
     run: getLoans,
   },
@@ -483,7 +531,7 @@ Response style:
 Session context:
 - Today: ${o.today}
 - Currency: ${o.currency}
-- Data starts: ${o.data_starts}; ${o.expense_count} expenses, ${o.income_entry_count} income entries, ${o.loan_entry_count} loan entries, ${o.recurring_item_count} recurring items
+- Data starts: ${o.data_starts}; ${o.expense_count} expenses, ${o.income_entry_count} income entries, ${o.loan_entry_count} loan entries, ${o.recurring_item_count} recurring items, ${o.account_count} accounts
 - Expense categories: ${o.categories.join(", ")}`;
 }
 
@@ -776,6 +824,34 @@ function answerCashflow(range) {
   return lines.join("\n");
 }
 
+function answerAccounts() {
+  const a = getAccounts();
+  if (!a.accounts.length) return "No accounts yet. Add your bank accounts, cards, investments and loans on the Accounts tab to track your net worth.";
+  const ch = a.net_worth_change_since_last_month;
+  const lines = [
+    `Your net worth is **${fmtMoney(a.net_worth)}**: ${fmtMoney(a.assets)} in assets and ${fmtMoney(a.liabilities)} in debts.` +
+      (ch ? ` That's ${ch > 0 ? "up" : "down"} ${fmtMoney(Math.abs(ch))} since the end of last month.` : ""),
+    "",
+  ];
+  Object.entries(a.by_group).filter(([, v]) => v).sort((x, y) => y[1] - x[1]).forEach(([g, v]) => {
+    const names = a.accounts.filter((x) => x.group === g).map((x) => `${x.name} ${fmtMoney(x.balance)}`).join(", ");
+    lines.push(`- **${g}** ${fmtMoney(v)} · ${names}`);
+  });
+  return lines.join("\n");
+}
+
+function answerLoanAccounts(q = "") {
+  const all = getAccounts().loans;
+  const named = all.filter((l) => q.includes(l.name.toLowerCase()));
+  const loans = named.length ? named : all;
+  if (!loans.length) return "No loan accounts yet. Add a home, car or personal loan on the Accounts tab to see its schedule.";
+  const lines = [`${loans.length === 1 ? `**${loans[0].name}**: you owe` : "You owe"} **${fmtMoney(loans.reduce((s, l) => s + l.outstanding, 0))}**${loans.length === 1 ? "" : ` across ${loans.length} loans`}.`, ""];
+  loans.forEach((l) => lines.push(`- **${l.name}**: ${fmtMoney(l.outstanding)} left at ${l.interest_rate_pct}%, EMI ${fmtMoney(l.emi)}, ${l.emis_left} EMIs left, ` +
+    `${fmtMoney(l.interest_remaining)} interest still to pay${l.payoff_date ? `, paid off by ${new Date(l.payoff_date + "T00:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" })}` : ""}.`));
+  lines.push("", "Open a loan on the Accounts tab to see how much a prepayment would save.");
+  return lines.join("\n");
+}
+
 function answerLoans() {
   const l = getLoans();
   if (!l.people.length) return "No loan entries yet. Add them on the Ledger tab.";
@@ -827,6 +903,7 @@ function answerHelp() {
     "- *Biggest expenses this week*",
     "- *Transport trend* · *Where can I save?*",
     "- *What's my savings rate?* · *Who owes me money?*",
+    "- *What's my net worth?* · *When will my home loan be paid off?*",
     "",
     "Turn on **AI mode** (⚙︎ above) with your own API key for open-ended questions.",
   ].join("\n");
@@ -834,7 +911,7 @@ function answerHelp() {
 
 function builtinAnswer(question) {
   const q = question.toLowerCase().replace(/[’]/g, "'").trim();
-  if (!store.expenses.length && !store.income.length && !store.ledger.length) {
+  if (!store.expenses.length && !store.income.length && !store.ledger.length && !(store.accounts || []).length) {
     return "There's no data yet. Add a few expenses on the Expenses tab and ask me again.";
   }
   if (/^(hi|hey|hello|yo|help|\?)\b|what can you do/.test(q)) return answerHelp();
@@ -845,6 +922,10 @@ function builtinAnswer(question) {
   const note = detectNoteSearch(q);
   const category = detectCategory(q, { exactOnly: Boolean(note) });
 
+  const hasLoanAccounts = (store.accounts || []).some((a) => a.type === "loan" && !a.archived);
+  if (/\b(home|car|personal|education|bike|gold|bank) loans?\b|\bpay ?off\b|\bprepay|\binterest (left|remaining|paid)\b|\bloan accounts?\b|\bemis? left\b/.test(q) ||
+    (hasLoanAccounts && /\bloans?\b/.test(q) && !/\bowe|\bowed|\blent\b|\blend\b|\bborrow|\bfriends?\b/.test(q))) return answerLoanAccounts(q);
+  if (/\bnet ?worth\b|\bassets?\b|\baccounts?\b|\bbalances?\b|how much (money )?do i have|\bmy wealth\b/.test(q)) return answerAccounts();
   if (/\bowe|\bowed|\blent\b|\blend\b|\bborrow|\bloans?\b|\bdebt/.test(q)) return answerLoans();
   if (/\bemis?\b|\brecurring\b|\bsubscriptions?\b|\bsalary\b/.test(q) && !/savings? rate/.test(q)) return answerRecurring();
   if (/\bsav(e|ing)\b|\bcut\b|\breduce\b|\btips?\b|\badvice\b|\bwhere can i\b/.test(q) && !/savings? rate/.test(q)) return answerInsights(true);
@@ -1005,6 +1086,7 @@ const TOOL_STATUS = {
   get_transactions: "Looking through expenses…",
   get_monthly_trend: "Checking monthly trend…",
   get_cashflow: "Checking income and EMIs…",
+  get_accounts: "Checking accounts…",
   get_loans: "Checking loans…",
   get_recurring_items: "Checking recurring items…",
   get_insights: "Looking for patterns…",
