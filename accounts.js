@@ -295,10 +295,10 @@ function accountGroupsHtml(filter) {
     const rows = list.map((a) => {
       const s = accountSeries(a, 6);
       const b = s[s.length - 1];
-      const sub = a.type === "loan" && a.loan ? `${Number(a.loan.rate) || 0}% · EMI ${fmtMoney(loanSummary(a).emi)}` : accountTypeInfo(a).label;
+      const sub = a.type === "loan" && a.loan ? `${Number(a.loan.rate) || 0}% · EMI <span class="pm">${fmtMoney(loanSummary(a).emi)}</span>` : accountTypeInfo(a).label;
       return `<button type="button" class="acct-row" data-account="${escapeHtml(a.id)}">
         <span class="acct-dot" style="background:${GROUP_COLORS[g]}"></span>
-        <span class="acct-name"><span>${escapeHtml(a.name)}</span><small>${escapeHtml(sub)}</small></span>
+        <span class="acct-name"><span>${escapeHtml(a.name)}</span><small>${a.type === "loan" && a.loan ? sub : escapeHtml(sub)}</small></span>
         <span class="acct-val"><span class="acct-money">${fmtMoney(b)}</span>${sparklineSvg(s, { width: 48, height: 16, color: "var(--text-dim)" })}</span>
       </button>`;
     }).join("");

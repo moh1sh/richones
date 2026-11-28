@@ -1041,6 +1041,8 @@ body::before {
 .privacy-mode .sheet-change,
 .privacy-mode .insight-row span,
 .privacy-mode .form-hint,
+.privacy-mode .pm,
+.privacy-mode .sheet-form input[type="number"]:not(:focus),
 .privacy-mode .chat-money {
   filter: blur(6px);
   user-select: none;
