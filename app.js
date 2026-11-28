@@ -5,7 +5,7 @@ const STORE_KEY = "finance-dashboard-v1";
 function loadStore() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return { expenses: [], income: [], ledger: [], recurring: [], emiPayments: [], customCategoryColors: {} };
+    if (!raw) return { expenses: [], income: [], ledger: [], recurring: [], emiPayments: [], customCategoryColors: {}, accounts: [], valuations: [], transfers: [] };
     const parsed = JSON.parse(raw);
     return {
       expenses: parsed.expenses || [],
@@ -14,10 +14,13 @@ function loadStore() {
       recurring: parsed.recurring || [],
       emiPayments: parsed.emiPayments || [],
       customCategoryColors: parsed.customCategoryColors || {},
+      accounts: parsed.accounts || [],
+      valuations: parsed.valuations || [],
+      transfers: parsed.transfers || [],
     };
   } catch (e) {
     console.error("Failed to load store, starting fresh", e);
-    return { expenses: [], income: [], ledger: [], recurring: [], emiPayments: [], customCategoryColors: {} };
+    return { expenses: [], income: [], ledger: [], recurring: [], emiPayments: [], customCategoryColors: {}, accounts: [], valuations: [], transfers: [] };
   }
 }
 
@@ -106,6 +109,10 @@ function isWithinDays(dateStr, days) {
   return d >= cutoff;
 }
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 function periodOf(dateStr) {
   return dateStr.slice(0, 7);
 }
@@ -125,6 +132,10 @@ function scheduledDateForPeriod(rule, period) {
   const [y, m] = period.split("-").map(Number);
   if (rule.day === "end") {
     const d = daysInMonth(y, m);
+    return `${period}-${String(d).padStart(2, "0")}`;
+  }
+  if (/^\d+$/.test(String(rule.day))) {
+    const d = Math.min(Number(rule.day), daysInMonth(y, m));
     return `${period}-${String(d).padStart(2, "0")}`;
   }
   return `${period}-01`;
@@ -147,6 +158,10 @@ function monthsBetween(startPeriod, endPeriod) {
 
 // ---------- recurring engine ----------
 
+function recurringAmountFor(rule, period) {
+  return rule.lastAmount && period === rule.endMonth ? rule.lastAmount : rule.amount;
+}
+
 function runRecurringEngine() {
   const today = todayStr();
   const currentPeriod = periodOf(today);
@@ -157,18 +172,20 @@ function runRecurringEngine() {
     const periods = monthsBetween(rule.startMonth, currentPeriod);
     periods.forEach((period) => {
       if (rule.postedPeriods.includes(period)) return;
+      if (rule.endMonth && period > rule.endMonth) return;
       const schedDate = scheduledDateForPeriod(rule, period);
       if (schedDate > today) return;
 
       if (rule.kind === "income") {
         store.income.push({
           id: uid(), date: schedDate, type: rule.subtype || "other",
-          amount: rule.amount, note: rule.name, recurringId: rule.id, period,
+          amount: rule.amount, note: rule.name, recurringId: rule.id, period, createdAt: Date.now(),
         });
       } else if (rule.kind === "emi") {
         store.emiPayments.push({
           id: uid(), name: rule.name, date: schedDate,
-          amount: rule.amount, recurringId: rule.id, period,
+          amount: recurringAmountFor(rule, period),
+          recurringId: rule.id, period, createdAt: Date.now(),
         });
       }
       rule.postedPeriods.push(period);
@@ -201,6 +218,7 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
     // Values were sized while this tab was display:none (clientWidth reads 0 then),
     // so the shrink-to-fit never actually ran. Re-measure now that it's visible.
     fitAllValueText();
+    document.dispatchEvent(new CustomEvent("viewchange", { detail: btn.dataset.view }));
   });
 });
 
@@ -587,9 +605,12 @@ expenseForm.addEventListener("submit", (e) => {
   if (isNaN(amount) || amount <= 0) return;
   const note = document.getElementById("exp-note").value.trim();
 
-  store.expenses.push({ id: uid(), date: todayStr(), amount, category: quickCategory, note });
+  const accountSelect = document.getElementById("exp-account");
+  const accountId = accountSelect.value;
+  store.expenses.push({ id: uid(), date: todayStr(), amount, category: quickCategory, note, createdAt: Date.now(), ...(accountId ? { accountId } : {}) });
   saveStore();
   expenseForm.reset();
+  accountSelect.value = accountId;
   expenseConfirmBtn.disabled = true;
   expenseAmountInput.focus();
   renderExpenses();
@@ -749,7 +770,8 @@ incomeForm.addEventListener("submit", (e) => {
   const note = document.getElementById("inc-note").value.trim();
   if (!date || isNaN(amount)) return;
 
-  store.income.push({ id: uid(), date, type: "interest", amount, note });
+  const accountId = document.getElementById("inc-account").value;
+  store.income.push({ id: uid(), date, type: "interest", amount, note, createdAt: Date.now(), ...(accountId ? { accountId } : {}) });
   saveStore();
   incomeForm.reset();
   document.getElementById("inc-date").value = todayStr();
@@ -993,14 +1015,15 @@ function renderRecurring() {
 
   rules.forEach((rule) => {
     const next = getNextOccurrence(rule);
+    const ended = rule.endMonth && periodOf(next) > rule.endMonth;
     const overdue = next <= todayStr();
     const row = document.createElement("div");
     row.className = "balance-row";
     row.dataset.id = rule.id;
     row.innerHTML = `
       <div>
-        <div class="balance-person">${rule.name} <span class="badge ${rule.kind === "emi" ? "emi" : ""}">${rule.kind === "emi" ? "EMI" : rule.subtype}</span></div>
-        <div class="balance-sub">${fmtMoney(rule.amount)} · ${rule.day === "end" ? "end" : "start"} of month · ${overdue ? "posts on next visit" : "next: " + next}</div>
+        <div class="balance-person">${escapeHtml(rule.name)} <span class="badge ${rule.kind === "emi" ? "emi" : ""}">${rule.kind === "emi" ? "EMI" : rule.subtype}</span></div>
+        <div class="balance-sub">${fmtMoney(rule.amount)} · ${rule.day === "end" ? "end of month" : /^\d+$/.test(String(rule.day)) ? "day " + rule.day : "start of month"} · ${ended ? "ended" : overdue ? "posts on next visit" : "next: " + next}</div>
       </div>
       <div class="recurring-row-actions">
         <button class="txn-edit-btn" data-id="${rule.id}" aria-label="Edit">
@@ -1043,6 +1066,7 @@ function openRecurringEditor(rowEl, id) {
         <select class="rec-edit-day">
           <option value="start" ${rule.day === "start" ? "selected" : ""}>Start of month</option>
           <option value="end" ${rule.day === "end" ? "selected" : ""}>End of month</option>
+          ${/^\d+$/.test(String(rule.day)) ? `<option value="${Number(rule.day)}" selected>Day ${Number(rule.day)}</option>` : ""}
         </select>
       </div>
       <input type="month" class="rec-edit-start" value="${rule.startMonth}">
@@ -1143,6 +1167,9 @@ document.getElementById("import-file").addEventListener("change", (e) => {
       recurring: imported.recurring || [],
       emiPayments: imported.emiPayments || [],
       customCategoryColors: imported.customCategoryColors || {},
+      accounts: imported.accounts || [],
+      valuations: imported.valuations || [],
+      transfers: imported.transfers || [],
     };
     saveStore();
     applyCustomCategoryColors();
@@ -1186,6 +1213,7 @@ function renderAll() {
   renderStatus();
   renderRecurring();
   renderEmiHistory();
+  document.dispatchEvent(new Event("datachange"));
 }
 
 applyCustomCategoryColors();
