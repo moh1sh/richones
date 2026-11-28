@@ -50,54 +50,73 @@ function loanEmi(principal, annualRate, months) {
   return (principal * r * Math.pow(1 + r, months)) / (Math.pow(1 + r, months) - 1);
 }
 
+function loanPrepayments(account, opts = {}) {
+  const list = store.transfers.filter((t) => t.toId === account.id).map((t) => ({ date: t.date, amount: Number(t.amount) || 0 }));
+  if (opts.lumpSum && opts.lumpSumDate) list.push({ date: opts.lumpSumDate, amount: Number(opts.lumpSum) });
+  return list;
+}
+
 // Month-by-month simulation so prepayments shorten the tenure at the same EMI.
+// Prepayments made during a period reduce the balance before that period's EMI.
 function loanSchedule(account, opts = {}) {
   const loan = account.loan;
   if (!loan || !loan.principal) return [];
   const r = (Number(loan.rate) || 0) / 1200;
   const emi = Number(loan.emi) || loanEmi(loan.principal, loan.rate, loan.tenureMonths);
   const extraMonthly = Number(opts.extraMonthly) || 0;
-  const prepay = {};
-  store.transfers.filter((t) => t.toId === account.id).forEach((t) => {
-    const p = periodOf(t.date);
-    prepay[p] = (prepay[p] || 0) + Number(t.amount);
-  });
-  if (opts.lumpSum && opts.lumpSumDate) {
-    const p = periodOf(opts.lumpSumDate);
-    prepay[p] = (prepay[p] || 0) + Number(opts.lumpSum);
-  }
+  const prepay = loanPrepayments(account, opts);
+  const today = todayStr();
   const rows = [];
   let bal = Number(loan.principal);
+  let prev = dateAdd(loan.startDate, -1);
   for (let i = 1; i <= 600 && bal > 0.5; i++) {
     const date = addMonths(loan.startDate, i);
+    const pre = Math.min(bal, prepay.filter((p) => p.date > prev && p.date <= date).reduce((s, p) => s + p.amount, 0));
+    bal -= pre;
+    prev = date;
+    if (bal <= 0.5) {
+      rows.push({ n: i, date, payment: 0, interest: 0, principal: 0, prepayment: pre, balance: 0 });
+      break;
+    }
     const interest = bal * r;
-    let principalPart = Math.min(bal, emi - interest);
+    const principalPart = Math.min(bal, emi - interest);
     if (principalPart <= 0) break; // EMI doesn't cover interest
     bal -= principalPart;
-    const extra = Math.min(bal, (prepay[periodOf(date)] || 0) + (date > todayStr() ? extraMonthly : 0));
+    const extra = date > today ? Math.min(bal, extraMonthly) : 0;
     bal -= extra;
-    rows.push({ n: i, date, payment: principalPart + interest, interest, principal: principalPart, prepayment: extra, balance: Math.max(0, bal) });
+    rows.push({ n: i, date, payment: principalPart + interest, interest, principal: principalPart, prepayment: pre + extra, balance: Math.max(0, bal) });
   }
   return rows;
+}
+
+// Schedule balance on `date`, less prepayments made since the last EMI.
+function loanBalanceOn(account, date, rows = loanSchedule(account)) {
+  if (date < account.loan.startDate) return 0;
+  const past = rows.filter((x) => x.date <= date);
+  const last = past.length ? past[past.length - 1] : null;
+  const from = last ? last.date : dateAdd(account.loan.startDate, -1);
+  const pending = loanPrepayments(account).filter((p) => p.date > from && p.date <= date).reduce((s, p) => s + p.amount, 0);
+  return Math.max(0, (last ? last.balance : Number(account.loan.principal)) - pending);
 }
 
 function loanSummary(account, opts) {
   const rows = loanSchedule(account, opts);
   const today = todayStr();
   const past = rows.filter((x) => x.date <= today);
-  const outstanding = past.length ? past[past.length - 1].balance : (rows.length ? Number(account.loan.principal) : 0);
+  const outstanding = rows.length ? loanBalanceOn(account, today, rows) : 0;
   const sum = (list, k) => list.reduce((s, x) => s + x[k], 0);
   return {
     emi: Number(account.loan.emi) || loanEmi(account.loan.principal, account.loan.rate, account.loan.tenureMonths),
     outstanding,
     principal: Number(account.loan.principal),
-    paidCount: past.length,
-    remainingCount: rows.length - past.length,
+    paidCount: past.filter((x) => x.payment > 0).length,
+    remainingCount: rows.filter((x) => x.date > today && x.payment > 0).length,
     interestPaid: sum(past, "interest"),
     interestRemaining: sum(rows.filter((x) => x.date > today), "interest"),
     totalInterest: sum(rows, "interest"),
     payoffDate: rows.length ? rows[rows.length - 1].date : null,
-    nextDue: (rows.find((x) => x.date > today) || {}).date || null,
+    lastEmi: rows.filter((x) => x.payment > 0).pop() || null,
+    nextDue: (rows.find((x) => x.date > today && x.payment > 0) || {}).date || null,
     rows,
   };
 }
@@ -108,9 +127,7 @@ function loanSummary(account, opts) {
 // with linked income/expenses and transfers. Liabilities are amounts owed.
 function accountBalance(account, date = todayStr()) {
   if (account.type === "loan" && account.loan && account.loan.principal) {
-    if (date < account.loan.startDate) return 0;
-    const rows = loanSchedule(account).filter((x) => x.date <= date);
-    return rows.length ? rows[rows.length - 1].balance : Number(account.loan.principal);
+    return loanBalanceOn(account, date);
   }
   const vals = store.valuations.filter((v) => v.accountId === account.id).sort((a, b) => (a.date < b.date ? -1 : 1));
   const anchor = [...vals].reverse().find((v) => v.date <= date);
