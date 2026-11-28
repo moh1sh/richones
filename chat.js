@@ -973,10 +973,6 @@ function builtinAnswer(question) {
 
 // ---------- markdown (escaped, minimal) ----------
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
 function markMoney(html) {
   return html.replace(/-?₹\s?[\d,]+(?:\.\d+)?(?:\s?(?:k|K|L|lakh|lakhs|Cr|crore))?/g, (m) => `<span class="chat-money">${m}</span>`);
 }

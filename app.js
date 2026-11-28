@@ -109,6 +109,10 @@ function isWithinDays(dateStr, days) {
   return d >= cutoff;
 }
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 function periodOf(dateStr) {
   return dateStr.slice(0, 7);
 }
