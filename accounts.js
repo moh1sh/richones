@@ -106,6 +106,8 @@ function loanSummary(account, opts) {
   const past = rows.filter((x) => x.date <= today);
   const outstanding = rows.length ? loanBalanceOn(account, today, rows) : 0;
   const sum = (list, k) => list.reduce((s, x) => s + x[k], 0);
+  // An EMI that never reduces principal hits the 600-month cap without paying off.
+  const paysOff = rows.length > 0 && rows[rows.length - 1].balance <= 0.5;
   return {
     emi: Number(account.loan.emi) || loanEmi(account.loan.principal, account.loan.rate, account.loan.tenureMonths),
     outstanding,
@@ -115,8 +117,9 @@ function loanSummary(account, opts) {
     interestPaid: sum(past, "interest"),
     interestRemaining: sum(rows.filter((x) => x.date > today), "interest"),
     totalInterest: sum(rows, "interest"),
-    payoffDate: rows.length ? rows[rows.length - 1].date : null,
-    lastEmi: rows.filter((x) => x.payment > 0).pop() || null,
+    paysOff,
+    payoffDate: paysOff ? rows[rows.length - 1].date : null,
+    lastEmi: paysOff ? rows.filter((x) => x.payment > 0).pop() || null : null,
     nextDue: (rows.find((x) => x.date > today && x.payment > 0) || {}).date || null,
     rows,
   };
@@ -476,10 +479,11 @@ function closeSheet() { if (sheet.open) sheet.close(); }
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
 
 // Prepayments move the payoff month, so tracked EMI rules follow the schedule.
-// A loan with no EMI left (e.g. prepaid in full) ends its rule before any period.
+// A loan with no EMI left (e.g. prepaid in full) ends its rule before any period;
+// one that never pays off keeps posting with no cutoff.
 function setLoanRuleCutoff(acct, rule) {
-  const { lastEmi } = loanSummary(acct);
-  rule.endMonth = lastEmi ? periodOf(lastEmi.date) : "0000-00";
+  const { lastEmi, paysOff } = loanSummary(acct);
+  rule.endMonth = !paysOff ? undefined : lastEmi ? periodOf(lastEmi.date) : "0000-00";
   rule.lastAmount = lastEmi ? Math.round(lastEmi.payment) : undefined;
 }
 
