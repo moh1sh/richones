@@ -1011,14 +1011,15 @@ function renderRecurring() {
 
   rules.forEach((rule) => {
     const next = getNextOccurrence(rule);
+    const ended = rule.endMonth && periodOf(next) > rule.endMonth;
     const overdue = next <= todayStr();
     const row = document.createElement("div");
     row.className = "balance-row";
     row.dataset.id = rule.id;
     row.innerHTML = `
       <div>
-        <div class="balance-person">${rule.name} <span class="badge ${rule.kind === "emi" ? "emi" : ""}">${rule.kind === "emi" ? "EMI" : rule.subtype}</span></div>
-        <div class="balance-sub">${fmtMoney(rule.amount)} · ${rule.day === "end" ? "end of month" : /^\d+$/.test(String(rule.day)) ? "day " + rule.day : "start of month"} · ${overdue ? "posts on next visit" : "next: " + next}</div>
+        <div class="balance-person">${escapeHtml(rule.name)} <span class="badge ${rule.kind === "emi" ? "emi" : ""}">${rule.kind === "emi" ? "EMI" : rule.subtype}</span></div>
+        <div class="balance-sub">${fmtMoney(rule.amount)} · ${rule.day === "end" ? "end of month" : /^\d+$/.test(String(rule.day)) ? "day " + rule.day : "start of month"} · ${ended ? "ended" : overdue ? "posts on next visit" : "next: " + next}</div>
       </div>
       <div class="recurring-row-actions">
         <button class="txn-edit-btn" data-id="${rule.id}" aria-label="Edit">
