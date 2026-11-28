@@ -693,8 +693,10 @@ function detectMonthPair(q) {
   const hits = [];
   MONTH_NAMES.forEach((n, i) => {
     if (n === "may" && /\bmay i\b/.test(q)) return;
-    for (const m of q.matchAll(new RegExp(`\\b(?:${n}|${n.slice(0, 3)})\\b(?:\\s*,?\\s*(20\\d{2}))?`, "g"))) {
-      hits.push({ i, pos: m.index, year: m[1] });
+    for (const m of q.matchAll(new RegExp(`\\b(?:${n}|${n.slice(0, 3)})\\b(?:\\s*,?\\s*(20\\d{2}|this year|last year))?`, "g"))) {
+      const thisYear = Number(todayStr().slice(0, 4));
+      const year = m[1] === "this year" ? String(thisYear) : m[1] === "last year" ? String(thisYear - 1) : m[1];
+      hits.push({ i, pos: m.index, year });
     }
   });
   if (hits.length < 2) return null;
