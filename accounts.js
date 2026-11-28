@@ -475,11 +475,11 @@ function closeSheet() { if (sheet.open) sheet.close(); }
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
 
 // Prepayments move the payoff month, so tracked EMI rules follow the schedule.
-// A paid-off loan ends its rule before any period; one whose EMI never
-// reduces principal (interest-only) keeps posting with no cutoff.
+// A loan prepaid before any EMI ends its rule before any period; an empty
+// schedule means the EMI never reduces principal, so it keeps posting.
 function setLoanRuleCutoff(acct, rule) {
-  const { lastEmi, outstanding } = loanSummary(acct);
-  rule.endMonth = lastEmi ? periodOf(lastEmi.date) : outstanding > 0.5 ? undefined : "0000-00";
+  const { lastEmi } = loanSummary(acct);
+  rule.endMonth = lastEmi ? periodOf(lastEmi.date) : loanSchedule(acct).length ? "0000-00" : undefined;
   rule.lastAmount = lastEmi ? Math.round(lastEmi.payment) : undefined;
 }
 
