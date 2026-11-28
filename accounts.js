@@ -593,6 +593,7 @@ function syncLoanRecurring(acct, track) {
   // Don't back-post EMIs for loans that started long before they were added.
   if (!existing) rule.startMonth = firstDue > cur ? firstDue : cur;
   rule.endMonth = lastEmi ? periodOf(lastEmi.date) : undefined;
+  rule.lastAmount = lastEmi ? Math.round(lastEmi.payment) : undefined;
   if (!existing) store.recurring.push(rule);
   acct.loan.recurringId = rule.id;
 }

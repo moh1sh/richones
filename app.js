@@ -176,7 +176,8 @@ function runRecurringEngine() {
       } else if (rule.kind === "emi") {
         store.emiPayments.push({
           id: uid(), name: rule.name, date: schedDate,
-          amount: rule.amount, recurringId: rule.id, period, createdAt: Date.now(),
+          amount: rule.lastAmount && period === rule.endMonth ? rule.lastAmount : rule.amount,
+          recurringId: rule.id, period, createdAt: Date.now(),
         });
       }
       rule.postedPeriods.push(period);
