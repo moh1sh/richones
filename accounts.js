@@ -477,7 +477,11 @@ sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); }
 // Prepayments move the payoff month, so tracked EMI rules follow the schedule.
 function syncAllLoanRules() {
   store.accounts.forEach((a) => {
-    if (a.loan && a.loan.recurringId && store.recurring.some((r) => r.id === a.loan.recurringId)) syncLoanRecurring(a, true);
+    const rule = a.loan && a.loan.recurringId && store.recurring.find((r) => r.id === a.loan.recurringId);
+    if (!rule) return;
+    const lastEmi = loanSummary(a).lastEmi;
+    rule.endMonth = lastEmi ? periodOf(lastEmi.date) : undefined;
+    rule.lastAmount = lastEmi ? Math.round(lastEmi.payment) : undefined;
   });
 }
 
