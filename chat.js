@@ -252,7 +252,9 @@ function getInsights() {
   const mtd = sumAmounts(expensesInRange(monthStart(period), today));
   const prevPeriod = shiftPeriod(period, -1);
   const prevSameDaysEnd = dateAdd(monthStart(prevPeriod), dayOfMonth - 1);
-  const prevSameDays = sumAmounts(expensesInRange(monthStart(prevPeriod), prevSameDaysEnd < monthEnd(prevPeriod) ? prevSameDaysEnd : monthEnd(prevPeriod)));
+  const prevWindowEnd = prevSameDaysEnd < monthEnd(prevPeriod) ? prevSameDaysEnd : monthEnd(prevPeriod);
+  const prevSameDays = sumAmounts(expensesInRange(monthStart(prevPeriod), prevWindowEnd));
+  const prevWindowDays = daysBetweenInclusive(monthStart(prevPeriod), prevWindowEnd);
   const prevFull = sumAmounts(expensesInRange(monthStart(prevPeriod), monthEnd(prevPeriod)));
   if (mtd > 0) {
     const projected = Math.round((mtd / dayOfMonth) * daysInMonth(y, m));
@@ -262,7 +264,7 @@ function getInsights() {
       severity: diffPct != null && diffPct > 15 ? "warning" : "info",
       title: "This month's pace",
       detail: `Spent ${fmtMoney(mtd)} so far` +
-        (diffPct != null ? `, ${Math.abs(diffPct)}% ${diffPct >= 0 ? "more" : "less"} than the same ${dayOfMonth} days last month (${fmtMoney(prevSameDays)})` : "") +
+        (diffPct != null ? `, ${Math.abs(diffPct)}% ${diffPct >= 0 ? "more" : "less"} than ${prevWindowDays === dayOfMonth ? `the same ${dayOfMonth} days` : `all ${prevWindowDays} days of`} last month (${fmtMoney(prevSameDays)})` : "") +
         `. On track for about ${fmtMoney(projected)} this month` + (prevFull ? ` vs ${fmtMoney(prevFull)} last month.` : "."),
       metadata: { month_to_date: mtd, previous_same_days: prevSameDays, projected_month_total: projected, previous_month_total: prevFull },
     });
