@@ -690,12 +690,14 @@ function answerSummary(range, category) {
 function detectMonthPair(q) {
   const hits = [];
   MONTH_NAMES.forEach((n, i) => {
-    const m = q.match(new RegExp(`\\b(${n}|${n.slice(0, 3)})\\b`));
-    if (m && !(n === "may" && /\bmay i\b/.test(q))) hits.push({ i, pos: m.index });
+    if (n === "may" && /\bmay i\b/.test(q)) return;
+    for (const m of q.matchAll(new RegExp(`\\b(?:${n}|${n.slice(0, 3)})\\b(?:\\s*,?\\s*(20\\d{2}))?`, "g"))) {
+      hits.push({ i, pos: m.index, year: m[1] });
+    }
   });
   if (hits.length < 2) return null;
   hits.sort((a, b) => a.pos - b.pos);
-  return hits.slice(0, 2).map((h) => detectRange(MONTH_NAMES[h.i]));
+  return hits.slice(0, 2).map((h) => detectRange(`${MONTH_NAMES[h.i]}${h.year ? " " + h.year : ""}`));
 }
 
 function answerCompare(range, category, prevRange) {
@@ -707,7 +709,7 @@ function answerCompare(range, category, prevRange) {
   const prevLabel = rangeLabel(s.previous_period.start_date, s.previous_period.end_date);
   const lines = [
     `**${cur.label.charAt(0).toUpperCase() + cur.label.slice(1)}** (${rangeLabel(s.start_date, s.end_date)}): **${fmtMoney(s.total)}**`,
-    `**Before** (${prevLabel}): **${fmtMoney(s.previous_period.total)}** → ${pctText(s.total, s.previous_period.total)}`,
+    `**${prevRange && prevRange.label ? prevRange.label : "Before"}** (${prevLabel}): **${fmtMoney(s.previous_period.total)}** → ${pctText(s.total, s.previous_period.total)}`,
   ];
   if (!category) {
     const rows = s.by_category.slice();
